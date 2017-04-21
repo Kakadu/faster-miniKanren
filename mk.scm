@@ -813,3 +813,10 @@
 
 (define (lex<=? x y)
   (member (lex-compare x y) '(< =)))
+
+(define-syntax project
+  (syntax-rules ()
+    ((_ (x ...) g g* ...)
+      (lambdag@ (s)
+        (let ((x (walk x (state-S s))) ...)
+          ((fresh () g g* ...) s))))))
