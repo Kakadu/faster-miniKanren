@@ -35,11 +35,27 @@
 (define unbound (list 'unbound))
 (define (unbound? v) (eq? v unbound))
 
+(define unification_counter 0)
+(define clear_counters  (lambda ()
+  (set-var-val! unification_counter 0) ))
+(define incr_counter    (lambda ()
+  (set! unification_counter (+ 1 unification_counter)) ))
+(define report_counters (lambda ()
+  (printf "unifications: ~a\n" unification_counter) ))
+;(define report_counters (lambda () (void)))
+
+(define last_var_counter 9)
+
 (define var
-  (let ((counter -1))
-    (lambda (scope)
-      (set! counter (+ 1 counter))
-      (vector unbound scope counter))))
+  (lambda (scope)
+    (set! last_var_counter (+ 1 last_var_counter))
+    ;(printf "Returning new var ~a\n" last_var_counter)
+    (vector unbound scope last_var_counter)))
+
+(define var_named (lambda (scope info)
+    (set! last_var_counter (+ 1 last_var_counter))
+    ;(printf "Returning new var ~a from ~a\n" last_var_counter info)
+    (vector unbound scope last_var_counter)))
 
 ; Vectors are not allowed as terms, so terms that are vectors
 ; are variables.
@@ -329,8 +345,10 @@
      (lambda (st)
        (suspend
          (let ((scope (subst-scope (state-S st))))
-           (let ((x (var scope)) ...)
-             (bind* (g0 st) g ...))))))))
+           (begin
+            ;(printf "creating varables ~a\n" '(x ...))
+            (let ((x (var scope)) ...)
+              (bind* (g0 st) g ...)))))))))
 
 ; (conde [g:Goal ...] ...+) -> Goal
 (define-syntax conde
@@ -358,7 +376,11 @@
      (run n (x)
        (fresh (q0 q1 q ...)
          g0 g ...
-         (== (list q0 q1 q ...) x))))))
+         (==original (list q0 q1 q ...) x))))))
+; NOTE: Kakadu
+; In the run function above use run for single variables which is a tuple of multiple variables.
+; OCanren doesn't do that. And this place could cause a deffirence in the count of unifications
+; if we will be not careful
 
 (define-syntax run*
   (syntax-rules ()
@@ -489,6 +511,13 @@
     (let ((res (proc (car lst) init)))
       (and res (and-foldl proc res (cdr lst))))))
 
+(define (==original u v)
+   (lambda (st)
+     (let-values (((S^ added) (unify u v (state-S st))))
+       (if S^
+         (and-foldl update-constraints (state S^ (state-C st)) added)
+         #f))))
+
 (define (== u v)
   (lambda (st)
     (let-values (((S^ added) (unify u v (state-S st))))
@@ -496,6 +525,14 @@
         (and-foldl update-constraints (state S^ (state-C st)) added)
         #f))))
 
+(define (==count u v)
+  (lambda (st)
+    (let-values (((S^ added) (unify u v (state-S st))))
+      (begin
+        (incr_counter)
+        (if S^
+          (and-foldl update-constraints (state S^ (state-C st)) added)
+          #f)))))
 ; Not fully optimized. Could do absento update with fewer
 ; hash-refs / hash-sets.
 (define (update-constraints a st)
@@ -526,8 +563,13 @@
        (let ((x (walk* x (state-S st))) ...)
          ((fresh () g g* ...) st))))))
 
-(define succeed (== #f #f))
-(define fail (== #f #t))
+; This is not counted as a unification in OCanren implementation
+(define succeed (==original #f #f))
+(define fail (lambda (st) #f))
+;(define fail (== #f #t))
+; NOTE: Kakadu
+; we change succeed and fail to not count them during unification.
+; Because OCanren doesn't do this.
 
 
 ; Reification
@@ -814,6 +856,8 @@
 (define (lex<=? x y)
   (member (lex-compare x y) '(< =)))
 
+; NOTE: Kakadu
+; Actually, I think project is no longer needed
 (define-syntax project
   (syntax-rules ()
     ((_ (x ...) g g* ...)
