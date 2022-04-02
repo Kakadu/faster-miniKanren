@@ -30,16 +30,27 @@
 ; or are bound in the substitution
 (define unbound (list 'unbound))
 
-;; (define counter 0)
-;; (define clear_counters  (lambda () (set-var-val! counter 0) ))
-;; (define incr_counter    (lambda () (set! counter (+ 1 counter)) ))
-;; (define report_counters (lambda () (printf "unifications: ~a\n" counter) ))
+(define unification_counter 0)
+(define clear_counters  (lambda ()
+  (set-var-val! unification_counter 0) ))
+(define incr_counter    (lambda ()
+  (set! unification_counter (+ 1 unification_counter)) ))
+(define report_counters (lambda ()
+  (printf "unifications: ~a\n" unification_counter) ))
+;(define report_counters (lambda () (void)))
+
+(define last_var_counter 9)
 
 (define var
-  (let ((counter -1))
-    (lambda (scope)
-      (set! counter (+ 1 counter))
-      (vector unbound scope counter))))
+  (lambda (scope)
+    (set! last_var_counter (+ 1 last_var_counter))
+    (printf "Returning new var ~a\n" last_var_counter)
+    (vector unbound scope last_var_counter)))
+
+(define var_named (lambda (scope info)
+    (set! last_var_counter (+ 1 last_var_counter))
+    (printf "Returning new var ~a from ~a\n" last_var_counter info)
+    (vector unbound scope last_var_counter)))
 
 ; Vectors are not allowed as terms, so terms that are vectors are variables.
 (define var?
@@ -362,8 +373,10 @@
        ; this inc triggers interleaving
        (inc
          (let ((scope (subst-scope (state-S st))))
-           (let ((x (var scope)) ...)
-             (bind* (g0 st) g ...))))))))
+           (begin
+            (printf "creating varables ~a\n" '(x ...))
+            (let ((x (var scope)) ...)
+              (bind* (g0 st) g ...)))))))))
 
 
 ; -> Goal
@@ -390,7 +403,9 @@
                   (choice z (lambda () (lambda () #f)))))))
           empty-state))))
     ((_ n (q0 q1 q ...) g0 g ...)
-     (run n (x) (fresh (q0 q1 q ...) g0 g ... (== `(,q0 ,q1 ,q ...) x))))))
+     (run n (x) (fresh (q0 q1 q ...) g0 g ...
+        (==count-and-trace
+          `(,q0 ,q1 ,q ...) x ))))))
 
 (define-syntax run*
   (syntax-rules ()
@@ -483,16 +498,70 @@
     (let ([res (proc (car lst) init)])
       (and res (and-foldl proc res (cdr lst))))))
 
-(define ==
+(define trace (lambda (msg)
+      (lambdag@ (st)
+        (begin
+          (printf "~a\n" msg)
+          st
+        )
+      )
+))
+
+; unify but pass name of the variables here (for debug)
+(define == (lambda args
+  (lambdag@ (st)
+    (if (null? (cdr (cdr args)))
+      ((==count-and-trace (car args) (car (cdr args))) st)
+      (begin
+        (printf "~a  " (car (cdr (cdr args))))
+        ((==count-and-trace (car args) (car (cdr args))) st)
+        )
+    )
+  )
+  ))
+
+; unify and count
+(define ==count
   (lambda (u v)
     (lambdag@ (st)
-              (begin
-                ;(incr_counter)
-                (let-values (((S added) (unify u v (state-S st))))
-                  (if S
-                      (and-foldl update-constraints (state S (state-C st)) added)
-                      #f))))))
+      (begin
+        (incr_counter)
+        (let-values (((S added) (unify u v (state-S st))))
+          (if S
+              (and-foldl update-constraints (state S (state-C st)) added)
+              #f))))))
 
+(define ==count-and-trace
+  (lambda (u v)
+    (lambdag@ (st)
+      (begin
+        (incr_counter)
+        (printf "\tunify ~a and ~a\n" (prettify u) (prettify v))
+        (let-values (((S added) (unify u v (state-S st))))
+          (if S
+              (and-foldl update-constraints (state S (state-C st)) added)
+              #f))))))
+
+; original silent unification
+(define ==original
+  (lambda (u v)
+    (lambdag@ (st)
+      (let-values (((S added) (unify u v (state-S st))))
+        (if S
+            (and-foldl update-constraints (state S (state-C st)) added)
+            #f)))))
+
+
+;(define ==original
+;  (lambda (u v)
+;    (lambdag@ (st)
+;              (begin
+;                (printf "\tunify ~a and ~a\n" (prettify u) (prettify v))
+;                (incr_counter)
+;                (let-values (((S added) (unify u v (state-S st))))
+;                  (if S
+;                      (and-foldl update-constraints (state S (state-C st)) added)
+;                      #f))))))
 
 ; Not fully optimized. Could do absento update with fewer hash-refs / hash-sets.
 (define update-constraints
@@ -635,6 +704,16 @@
       (and (var? t^)
            (not (exists in-type? Y))
            (not (exists in-type? N))))))
+
+(define prettify
+  (lambda (v)
+      (cond
+        ((var? v)
+         (string-append "_" "." (number->string (var-idx v))))
+        ((pair? v)
+         (cons (prettify (car v)) (prettify (cdr v)))
+        )
+        (else v))))
 
 (define reify-S
   (lambda (v S)
@@ -955,9 +1034,9 @@
 (define ground-non-number?
   (ground-non-<type>? number?))
 
-(define succeed (== #f #f))
+(define succeed (==original #f #f))
 
-(define fail (== #f #t))
+(define fail (lambdag@ (st) #f))
 
 (define ==fail-check
   (lambda (S0 D Y N T)
@@ -1131,5 +1210,3 @@
       (lambdag@ (s)
         (let ((x (walk x (state-S s))) ...)
           ((fresh () g g* ...) s))))))
-
-;(define report_counters (lambda () (void)))
