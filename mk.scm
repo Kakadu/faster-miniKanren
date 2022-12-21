@@ -1,3 +1,12 @@
+(define unification_counter 0)
+(define clear_counters  (lambda ()
+  (set-var-val! unification_counter 0) ))
+(define incr_counter    (lambda ()
+  (set! unification_counter (+ 1 unification_counter)) ))
+(define report_counters (lambda ()
+  (printf "unifications: ~a\n" unification_counter) ))
+;(define report_counters (lambda () (void)))
+
 (define always-wrap-reified? (make-parameter #f))
 
 ; Scope object.
@@ -327,10 +336,12 @@
   (syntax-rules ()
     ((_ (x ...) g0 g ...)
      (lambda (st)
-       (suspend
+        (suspend
          (let ((scope (subst-scope (state-S st))))
            (let ((x (var scope)) ...)
-             (bind* (g0 st) g ...))))))))
+             (bind* (g0 st) g ...)))
+        )
+))))
 
 ; (conde [g:Goal ...] ...+) -> Goal
 (define-syntax conde
@@ -369,10 +380,12 @@
   (syntax-rules ()
    ;; No suspend given single goal; search order for relations designed with define
    ((_ (name arg ...) g)
-    (define (name arg ...) g))
+    (define (name arg ...)
+      (lambda (st) (suspend (g st)))))
    ;; Use of fresh suspends when forming a conjunction to avoid nontermination
    ((_ (name arg ...) g ...)
-    (define (name arg ...) (fresh () g ...)))))
+    (define (name arg ...)
+      (lambda (st) (suspend ((fresh () g ...) st)))))))
 
 
 
@@ -502,10 +515,12 @@
 
 (define (== u v)
   (lambda (st)
+    (begin (incr_counter)
     (let-values (((S^ added) (unify u v (state-S st))))
       (if S^
         (and-foldl update-constraints (state S^ (state-C st)) added)
         #f))))
+)
 
 ; Not fully optimized. Could do absento update with fewer
 ; hash-refs / hash-sets.
@@ -824,3 +839,13 @@
 
 (define (lex<=? x y)
   (member (lex-compare x y) '(< =)))
+
+; (define-syntax defrel
+;   (syntax-rules ()
+;     [ (_ (x ...) g ...)
+;       (define (x ...)
+;         (lambda (st)
+;           (suspend (g ... st))))
+;     ]
+;   )
+; )
