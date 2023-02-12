@@ -1,11 +1,6 @@
-(define unification_counter 0)
-(define clear_counters  (lambda ()
-  (set-var-val! unification_counter 0) ))
-(define incr_counter    (lambda ()
-  (set! unification_counter (+ 1 unification_counter)) ))
-(define report_counters (lambda ()
-  (printf "unifications: ~a\n" unification_counter) ))
-;(define report_counters (lambda () (void)))
+
+;(include "../scheme2/unif_count.scm")
+
 
 (define always-wrap-reified? (make-parameter #f))
 
@@ -513,14 +508,7 @@
     (let ((res (proc (car lst) init)))
       (and res (and-foldl proc res (cdr lst))))))
 
-(define (== u v)
-  (lambda (st)
-    (begin (incr_counter)
-    (let-values (((S^ added) (unify u v (state-S st))))
-      (if S^
-        (and-foldl update-constraints (state S^ (state-C st)) added)
-        #f))))
-)
+
 
 ; Not fully optimized. Could do absento update with fewer
 ; hash-refs / hash-sets.
