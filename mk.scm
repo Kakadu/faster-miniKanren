@@ -281,18 +281,29 @@
 ; first answer produced by c-inf is enough to satisfy the query.
 (define (mplus stream f)
   (case-inf stream
-    (() (f))
-    ((f^) (lambda () (mplus (f) f^)))
-    ((c) (cons c f))
-    ((c f^) (cons c (lambda () (mplus (f) f^))))))
+    (() (begin (display "  mplus 1\n") (f)))
+    ((f^) (begin
+            (display "  mplus 2\n")
+            (lambda () (mplus (f) f^))))
+    ((c) (begin
+            (display "  mplus 3\n")
+            (cons c f)))
+    ((c f^) (begin
+              (display "  mplus 4\n")
+              (cons c (lambda () (mplus (f) f^)))))))
 
 ; SearchStream, Goal -> SearchStream
 (define (bind stream g)
   (case-inf stream
-    (() #f)
-    ((f) (lambda () (bind (f) g)))
-    ((c) (g c))
-    ((c f) (mplus (g c) (lambda () (bind (f) g))))))
+    (() (begin (display "  bind  1\n") #f))
+    ((f) (begin (display "  bind  2\n")
+            (lambda () (bind (f) g))))
+    ((c) (begin
+            (display "  bind  3\n") 
+            (g c)))
+    ((c f) (begin
+              (display "  bind  4\n") 
+              (mplus (g c) (lambda () (bind (f) g)))))))
 
 ; Int, SuspendedStream -> (ListOf SearchResult)
 (define (take n f)
@@ -303,6 +314,8 @@
       ((f) (take n f))
       ((c) (cons c '()))
       ((c f) (cons c (take (and n (- n 1)) f))))))
+
+(define (takeMK n f) (take n f))
 
 ; (bind* e:SearchStream g:Goal ...) -> SearchStream
 (define-syntax bind*
