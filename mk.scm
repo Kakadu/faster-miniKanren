@@ -842,3 +842,11 @@
 
 (define (lex<=? x y)
   (member (lex-compare x y) '(< =)))
+
+(define myrun
+  (lambda (n rel)
+    (let ([st empty-state])
+      (let ([scope (subst-scope (state-S st))])
+        (let ([q (var scope)])
+          (map (lambda (st0) (let ([st (state-with-scope st0 nonlocal-scope)]) ((reify q) st)))
+               (takeMK n ((rel q) st))))))))
