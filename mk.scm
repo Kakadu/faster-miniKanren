@@ -35,11 +35,13 @@
 (define unbound (list 'unbound))
 (define (unbound? v) (eq? v unbound))
 
+(define counter 10)
+(define get_last_known_var (lambda () counter))
+
 (define var
-  (let ((counter -1))
     (lambda (scope)
       (set! counter (+ 1 counter))
-      (vector unbound scope counter))))
+      (vector unbound scope counter)))
 
 ; Vectors are not allowed as terms, so terms that are vectors
 ; are variables.

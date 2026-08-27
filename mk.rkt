@@ -8,6 +8,7 @@
          absento
          project
          var?
+         get_last_known_var
          always-wrap-reified?)
 
 (require "private-unstable.rkt")
